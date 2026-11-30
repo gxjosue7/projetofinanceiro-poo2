@@ -126,6 +126,8 @@ Em `financeiro/composicao.py`, na função `montar_sistema`, único lugar que cr
 
 Só o `Lancamento` é guardado. Ficam em memória: a `Conta` (é reconstruída ao abrir o sistema, com o saldo inicial fixo mais os lançamentos guardados, pelo caso de uso `CarregarConta`), a `Categoria` (guardada só como o nome, dentro do lançamento), o `Fechamento`, o `Extrato`, a `Aplicacao`, a trilha de auditoria e os eventos. Persistir só o lançamento já demonstra o repositório, o mapeamento e a persistência entre execuções sem multiplicar tabelas e mapeadores. O saldo inicial é uma constante do menu, e uma conta persistida de verdade guardaria isso também.
 
+Para ficar completo, seria preciso persistir também a `Conta` (nome e saldo inicial), a `Categoria` como tabela própria (hoje é só um texto dentro do lançamento), o `Fechamento` e o `Extrato` se forem consultados depois, a `Aplicacao` com a sua estratégia (o que exige mapear a hierarquia de estratégias), a auditoria e os eventos. Com uma tabela, escrever o SQL à mão é viável. Um ORM passaria a compensar quando o número de classes e de consultas crescesse, ou quando mudar o esquema virasse rotina, e entraria como mais um adaptador do mesmo contrato de repositório, dentro de `infraestrutura/`.
+
 **Algum teste passou em memória e falhou no SQLite? O que isso revelou?**
 
 Nenhum teste do contrato falhou no SQLite. O que o SQLite revelou foi uma diferença de comportamento, fixada em `tests/infraestrutura/test_persistencia_sqlite.py`: em memória, `obter` devolve o mesmo objeto que foi guardado, então esquecer de chamar `atualizar` passa despercebido; no SQLite, cada leitura devolve um objeto novo, e uma mudança sem `atualizar` se perde. Por isso `atualizar` faz parte do contrato.
@@ -163,6 +165,16 @@ Mudaria a infraestrutura: um novo adaptador da porta `BarramentoEventos` no luga
 **O que eu mudaria se começasse de novo?**
 
 Ligaria a `Conta` aos lançamentos desde a primeira entrega: o feedback do professor apontou justamente isso, e eu só percebi o bug da conciliação ao ligar as peças. Usaria `date` para a data do lançamento e `Decimal` (ou centavos inteiros) para dinheiro, em vez de texto e `float`. Persistiria também a conta e o saldo inicial, em vez de reconstruí-la com uma constante. E modelaria as metas de gasto de verdade, em vez do limite fixo do alerta.
+
+## Limitações conhecidas
+
+- O dinheiro usa `float` e a data é um texto, sem validação. Um sistema real usaria `Decimal` e `date`.
+- Só o lançamento é persistido. A conta é reconstruída com um saldo inicial fixo mais os lançamentos guardados.
+- As estratégias (rendimento, juros e correção) e a `Aplicacao` existem e são testadas, mas o menu não as usa. A `Conciliacao` também não faz parte do fluxo do menu.
+- O relatório mensal soma todos os lançamentos guardados: o período é só um rótulo do extrato.
+- O alerta de gasto alto usa um limite fixo, e não uma meta modelada.
+- A importação de extrato não é atômica, e a falha de uma reação fica só registrada, sem avisar ninguém.
+- `CorrecaoIpca` ignora o parâmetro `meses`, o que mostra que a interface de correção é um pouco forçada para o IPCA.
 
 ## Padrões usados, e para qual problema
 

@@ -95,3 +95,85 @@ class TestWeb:
         with pytest.raises(urllib.error.HTTPError) as erro:
             _get(url + "/nao-existe")
         assert erro.value.code == 404
+
+
+class TestWebImportacaoERelatorio:
+
+    def _extrato(self):
+        return (
+            "descricao,valor,data,categoria\n"
+            "Salario,3000.0,2026-08-01,Renda\n"
+            "Mercado,-300.0,2026-08-05,Alimentacao\n"
+        )
+
+    def test_pagina_tem_os_blocos_principais(self, url):
+        _, corpo = _get(url + "/")
+        assert "Importar extrato" in corpo
+        assert "Gastos por categoria" in corpo
+        assert "Auditoria" in corpo
+
+    def test_importar_extrato_csv(self, url):
+        status, resposta = _post(
+            url + "/api/importar",
+            {"banco": "alfa", "arquivo": "extrato.csv", "conteudo": self._extrato()},
+        )
+        assert status == 201
+        assert resposta["importados"] == 2
+        assert resposta["saldo"] == 3700.0
+        _, corpo = _get(url + "/api/lancamentos")
+        assert len(json.loads(corpo)) == 2
+
+    def test_importar_com_banco_beta_inverte_o_sinal(self, url):
+        conteudo = "descricao,valor,data,categoria\nMercado,300.0,2026-08-05,Alimentacao\n"
+        status, resposta = _post(
+            url + "/api/importar", {"banco": "beta", "arquivo": "fatura.csv", "conteudo": conteudo}
+        )
+        assert status == 201
+        assert resposta["saldo"] == 700.0
+
+    def test_banco_desconhecido_vira_erro_400(self, url):
+        status, resposta = _post(
+            url + "/api/importar", {"banco": "gama", "arquivo": "x.csv", "conteudo": self._extrato()}
+        )
+        assert status == 400
+        assert resposta["erro"] == "banco desconhecido (use alfa ou beta)"
+
+    def test_formato_de_arquivo_nao_suportado_vira_erro_400(self, url):
+        status, resposta = _post(
+            url + "/api/importar", {"banco": "alfa", "arquivo": "x.pdf", "conteudo": "abc"}
+        )
+        assert status == 400
+        assert "nao suportado" in resposta["erro"]
+
+    def test_coluna_ausente_no_arquivo_vira_erro_400(self, url):
+        status, resposta = _post(
+            url + "/api/importar",
+            {"banco": "alfa", "arquivo": "x.csv", "conteudo": "descricao,valor\nMercado,-10\n"},
+        )
+        assert status == 400
+        assert "coluna ausente" in resposta["erro"]
+
+    def test_json_invalido_vira_erro_400(self, url):
+        status, resposta = _post(
+            url + "/api/importar", {"banco": "alfa", "arquivo": "x.json", "conteudo": "{quebrado"}
+        )
+        assert status == 400
+        assert resposta["erro"] == "arquivo JSON invalido"
+
+    def test_importar_sem_campos_vira_erro_400(self, url):
+        status, resposta = _post(url + "/api/importar", {"banco": "alfa"})
+        assert status == 400
+        assert "campo ausente" in resposta["erro"]
+
+    def test_relatorio_do_periodo(self, url):
+        _post(url + "/api/importar", {"banco": "alfa", "arquivo": "e.csv", "conteudo": self._extrato()})
+        _, corpo = _get(url + "/api/relatorio?periodo=2026-08")
+        dados = json.loads(corpo)
+        assert dados["periodo"] == "2026-08"
+        assert "Saldo final,2700.0" in dados["conteudo"]
+        assert dados["saldo_final"] == 2700.0
+
+    def test_relatorio_sem_periodo_vira_erro_400(self, url):
+        with pytest.raises(urllib.error.HTTPError) as erro:
+            _get(url + "/api/relatorio")
+        assert erro.value.code == 400

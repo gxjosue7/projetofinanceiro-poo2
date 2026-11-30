@@ -1,8 +1,8 @@
-from financeiro.categoria import Categoria
-from financeiro.conciliacao import Conciliacao
-from financeiro.extrato import Extrato
-from financeiro.fechamento import Fechamento
-from financeiro.lancamento import Lancamento
+from financeiro.dominio.categoria import Categoria
+from financeiro.dominio.conciliacao import Conciliacao
+from financeiro.dominio.extrato import Extrato
+from financeiro.dominio.fechamento import Fechamento
+from financeiro.dominio.lancamento import Lancamento
 
 
 class TestExtrato:
@@ -26,7 +26,7 @@ class TestExtrato:
         assert extrato.saldo_final() == 0.0
 
     def test_extrato_sem_conciliacao_pendente(self):
-        debitos = [Lancamento("Saida", 500.0, "2026-08-01", self.categoria)]
+        debitos = [Lancamento("Saida", -500.0, "2026-08-01", self.categoria)]
         creditos = [Lancamento("Entrada", 500.0, "2026-08-01", self.categoria)]
         conciliacao = Conciliacao(debitos, creditos)
         extrato = Extrato("Agosto/2026", [], [conciliacao])
